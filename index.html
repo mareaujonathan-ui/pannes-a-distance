@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pannes à distance</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#16121b);--ink:light-dark(#1d1724,#efeaf4);--mut:light-dark(#625a6a,#aaa2b3);--line:light-dark(#ddd6e4,#3d3545);--soft:light-dark(#f6f2f9,#211b28);--pur:#6B2C91;--txtpur:light-dark(#6B2C91,#d3aeea);--rouge:#C62828;--vert:#2E7D32}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,Arial,sans-serif}
+header{background:var(--pur);color:#fff;padding:16px max(16px,calc((100% - 900px)/2))}
+h1{font-size:24px;margin:0}h2{font-size:20px;margin:0 0 8px}
+header p{margin:4px 0 0}
+main{max-width:932px;margin:0 auto;padding:16px 16px 110px;display:grid;gap:14px}
+button,input,select{font:inherit;min-height:48px;border-radius:10px}
+button{border:2px solid var(--pur);background:var(--bg);color:var(--txtpur);font-weight:700;padding:6px 14px;cursor:pointer;touch-action:manipulation}
+button.p{background:var(--pur);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+input,select{border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:6px 10px;width:100%}
+:focus-visible{outline:3px solid #E46C0A;outline-offset:2px}
+.box{border:2px solid var(--line);border-radius:12px;padding:14px}
+.lig{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.lig>input{flex:1 1 180px}
+#msg{background:var(--soft);border-left:5px solid var(--pur);padding:10px 14px;border-radius:6px;margin:0}
+#msg.err{border-color:var(--rouge)}
+#voies{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
+.v{border:2px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:10px;align-content:start}
+.v.on{border-color:var(--rouge)}
+.v h3{margin:0;font-size:18px;overflow-wrap:anywhere}
+.et{font-weight:700;color:var(--vert)}.on .et{color:light-dark(#C62828,#ff9a94)}
+.v .go{min-height:56px;font-size:18px;width:100%}
+.v:not(.on) .go{background:var(--rouge);border-color:var(--rouge);color:#fff}
+.on .go{background:var(--vert);border-color:var(--vert);color:#fff}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;color:var(--txtpur)}
+details .lig{margin-top:8px}
+label{font-size:15px;color:var(--mut);display:grid;gap:4px;flex:1 1 90px}
+.bas{position:fixed;inset:auto 0 0;background:var(--bg);border-top:2px solid var(--line);padding:10px max(16px,calc((100% - 900px)/2))}
+.bas button{width:100%;min-height:58px;background:var(--vert);border-color:var(--vert);color:#fff;font-size:19px}
+#jr{margin:0;padding-left:20px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1 id="titre">Pannes à distance</h1><p id="ss">Aucune carte connectée</p></header>
+<main>
+<p id="msg" role="status">Mets la carte sous tension, puis appuie sur « Connecter ».</p>
+
+<section class="box" id="sConn"><div class="lig">
+<button class="p" id="bConn">Connecter une carte</button><button id="bDemo">Essayer sans carte</button></div></section>
+
+<section class="box" id="sCode" hidden><h2>Code de la carte</h2>
+<form class="lig" id="fCode"><input id="code" type="password" autocomplete="off" aria-label="Code de la carte" required><button class="p">Valider</button></form></section>
+
+<section class="box" id="sNouv" hidden><h2>Choisis ton code</h2>
+<p>La carte est neuve. Choisis un code de 6 à 32 caractères, sans accent. Les pannes restent bloquées tant que ce n'est pas fait.</p>
+<form class="lig" id="fNouv"><input id="nouv" type="text" minlength="6" maxlength="32" pattern="[ -~]+" autocomplete="off" aria-label="Nouveau code" required><button class="p">Enregistrer</button></form></section>
+
+<section id="voies" hidden></section>
+
+<section class="box" id="sReg" hidden><details><summary>Réglages du véhicule</summary>
+<label>Nom de la carte (20 caractères au plus, sans accent)<input id="nom" maxlength="20" pattern="[ -~]+"></label>
+<div class="lig"><button id="bNom">Enregistrer le nom</button><button id="bCode">Changer le code</button><button id="bScenic">Noms des pannes : Scénic</button><button id="bDeco">Déconnecter</button></div>
+<div id="noms" style="display:grid;gap:8px;margin-top:12px"></div></details></section>
+
+<section class="box" id="sJr" hidden><h2>Journal de ce téléphone</h2><ul id="jr"></ul><button id="bVide">Vider le journal</button></section>
+</main>
+<div class="bas" id="bas" hidden><button id="bTout">Tout réparer</button></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const U=n=>`7a1f000${n}-3c5e-4b7a-9d21-5e8c49510001`;
+const SCENIC=['Capteur PMH','Sonde de température d\'eau','Pression collecteur','Sonde de température d\'air','Injecteur 1','Bobines 1 et 4','Relais de pompe à carburant','Relais d\'injection'];
+const lire=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const garder=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+let car=null,app=null,demo=false,nom='',code='',etat=null,noms=[],essai=false,attendCode=false;
+
+const dire=(t,err)=>{$('#msg').textContent=t;$('#msg').classList.toggle('err',!!err)};
+const cle=()=>'noms:'+nom;
+const chargeNoms=()=>{noms=lire(cle(),Array.from({length:8},(_,i)=>'Relais '+(i+1)))};
+
+/* ---------- code d'accès : jamais envoyé en clair ---------- */
+async function hmac(k,alea,usage){
+  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(k),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const m=new Uint8Array(17);m.set(alea);m[16]=usage.charCodeAt(0);
+  return new Uint8Array(await crypto.subtle.sign('HMAC',key,m));
+}
+const alea=async()=>{const d=await car.alea.readValue();return new Uint8Array(d.buffer,d.byteOffset,16)};
+let suite=Promise.resolve();
+const envoyer=o=>{const f=()=>demo?simuler(o):car.cmd.writeValueWithResponse(new Uint8Array(o));const r=suite.then(f);suite=r.catch(()=>{});return r};
+
+/* ---------- carte simulée ---------- */
+const sim={p:0,i:0,a:0,t:[]};
+function simuler(o){
+  const n=o[1],b=1<<n,c=String.fromCharCode(o[0]);
+  if(c==='X'){sim.p=sim.i=sim.a=0;sim.t.forEach(clearTimeout)}
+  else if('STI'.includes(c)){clearTimeout(sim.t[n]);sim.p&=~b;sim.i&=~b;sim.a&=~b;
+    if(c==='S'&&o[2])sim.p|=b;
+    if(c==='I'){sim.p|=b;sim.i|=b}
+    if(c==='T'){sim.a|=b;sim.t[n]=setTimeout(()=>{sim.a&=~b;sim.p|=b;recu([1,1,sim.p,sim.i,sim.p,sim.a,0,0])},(o[2]|o[3]<<8)*1000)}}
+  recu([1,1,sim.p,sim.i,sim.p,sim.a,0,0]);
+}
+
+/* ---------- connexion ---------- */
+async function connecter(){
+  if(!navigator.bluetooth){dire('Ce navigateur ne permet pas le Bluetooth. Ouvre cette page avec Chrome, sur Android ou sur PC.',true);return}
+  try{
+    const d=await navigator.bluetooth.requestDevice({filters:[{services:[U(1)]}]});
+    app=d;d.ongattserverdisconnected=perdu;
+    dire('Connexion en cours…');
+    const s=await(await d.gatt.connect()).getPrimaryService(U(1));
+    const [a,c,e,n]=await Promise.all([2,3,4,5].map(x=>s.getCharacteristic(U(x))));
+    car={alea:a,cmd:c,etat:e,nom:n};
+    nom=new TextDecoder().decode(await n.readValue());chargeNoms();
+    e.oncharacteristicvaluechanged=v=>recu([...new Uint8Array(v.target.value.buffer,v.target.value.byteOffset,v.target.value.byteLength)]);
+    await e.startNotifications();
+    etat=null;attendCode=true;peindre();dire('Carte trouvée. Entre son code.');$('#code').focus();
+  }catch(x){
+    if(app?.gatt.connected)app.gatt.disconnect();
+    if(x.name==='NotFoundError')dire('Aucune carte choisie.');
+    else dire('Connexion impossible. Rapproche-toi de la voiture et réessaie.',true);
+  }
+}
+function perdu(){car=null;etat=null;essai=false;attendCode=false;code='';suite=Promise.resolve();fermer();dire('Carte déconnectée. Les pannes en place restent actives. Reconnecte-toi pour les enlever.',true)}
+function fermer(){peindre();$('#titre').textContent='Pannes à distance';$('#ss').textContent='Aucune carte connectée'}
+
+async function valider(c){
+  code=c;essai=true;
+  const h=await hmac(c,await alea(),'A');
+  await envoyer([65,...h]);
+}
+async function changerCode(n){
+  const a=await alea(),k=await hmac(code,a,'C'),v=await hmac(n,a,'V');
+  const p=new Uint8Array(32);p.set(new TextEncoder().encode(n));
+  await envoyer([67,...p.map((x,i)=>x^k[i]),...v]);
+  await new Promise(r=>setTimeout(r,300));
+  await valider(n);
+}
+
+function recu(e){
+  const avant=etat;
+  etat={ok:!!e[1],p:e[2],i:e[3],s:e[4],a:e[5],bloc:e[6],neuf:!!e[7]};
+  if(!etat.ok){
+    if(etat.bloc){dire(`Trop d'essais. Réessaie dans ${etat.bloc} secondes.`,true);essai=false}
+    else if(essai){dire('Code refusé.',true);essai=false}
+  }else if(!avant?.ok||essai){essai=false;attendCode=false;dire(etat.neuf?'Carte neuve : choisis ton code.':demo?'Mode essai : aucune carte n\'est commandée.':'Connecté.')}
+  peindre();
+}
+
+/* ---------- affichage ---------- */
+function peindre(){
+  const la=!!car||demo,ok=la&&etat?.ok,pret=ok&&!etat.neuf;
+  $('#sConn').hidden=la;$('#sCode').hidden=!la||ok||!attendCode;$('#sNouv').hidden=!(ok&&etat.neuf);
+  $('#voies').hidden=$('#sReg').hidden=$('#bas').hidden=$('#sJr').hidden=!pret;
+  if(la)$('#titre').textContent=nom;
+  if(!pret){$('#ss').textContent=la?'En attente du code':'Aucune carte connectée';return}
+  const nb=[...Array(8).keys()].filter(i=>etat.p>>i&1).length;
+  $('#ss').textContent=nb?`${nb} panne${nb>1?'s':''} en place`:'Aucune panne en place';
+  if(!$('#voies').children.length)construire();
+  document.querySelectorAll('.v').forEach((el,i)=>{
+    const on=etat.p>>i&1,at=etat.a>>i&1;
+    el.classList.toggle('on',!!(on||at));
+    el.querySelector('h3').textContent=`${i+1}. ${noms[i]}`;
+    el.querySelector('.et').textContent=at?'Panne programmée':on?(etat.i>>i&1?'Panne intermittente':'Panne en place'):'Normal';
+    el.querySelector('.go').textContent=on||at?'Enlever la panne':'Mettre la panne';
+  });
+}
+function construire(){
+  $('#voies').innerHTML=Array.from({length:8},(_,i)=>`<article class="v"><h3></h3><span class="et"></span><button class="go" data-i="${i}">Mettre la panne</button>
+  <details><summary>Autres modes</summary>
+  <div class="lig"><label>Panne (s)<input type="number" inputmode="decimal" min="0.5" max="600" step="0.5" value="2" class="on1"></label><label>Normal (s)<input type="number" inputmode="decimal" min="0.5" max="600" step="0.5" value="5" class="off1"></label><button data-int="${i}">Intermittente</button></div>
+  <div class="lig"><label>Apparaît dans (s)<input type="number" inputmode="numeric" min="1" max="3600" value="60" class="dl"></label><button data-dl="${i}">Programmer</button></div></details></article>`).join('');
+  $('#noms').innerHTML=noms.map((_,i)=>`<label>Nom du relais ${i+1}<input data-n="${i}" maxlength="60"></label>`).join('');
+  remplir();
+}
+function remplir(){$('#nom').value=nom;document.querySelectorAll('[data-n]').forEach((x,i)=>x.value=noms[i]);journal()}
+function noter(t){if(demo)t='[essai] '+t;const j=lire('journal',[]);j.unshift({d:Date.now(),v:nom,t});garder('journal',j.slice(0,200));journal()}
+function journal(){
+  $('#jr').replaceChildren(...lire('journal',[]).slice(0,30).map(x=>{const l=document.createElement('li');l.textContent=`${new Date(x.d).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})} – ${x.v} : ${x.t}`;return l}));
+}
+const faire=async(o,t)=>{try{await envoyer(o);if(t)noter(t);return true}catch{dire('L\'ordre n\'est pas passé. Rapproche-toi et réessaie.',true);return false}};
+const borne=(el,k)=>{const v=Math.min(+el.max,Math.max(+el.min,+el.value||+el.min));el.value=v;return Math.round(v*k)};
+
+/* ---------- actions ---------- */
+$('#bConn').onclick=connecter;
+$('#bDemo').onclick=()=>{demo=true;nom='Vehicule d essai';chargeNoms();if(noms[0]==='Relais 1')noms=[...SCENIC];sim.p=sim.i=sim.a=0;recu([1,1,0,0,0,0,0,0])};
+$('#fCode').onsubmit=async e=>{e.preventDefault();const c=$('#code').value;$('#code').value='';try{await valider(c)}catch{dire('Connexion perdue. Réessaie.',true)}};
+$('#fNouv').onsubmit=async e=>{e.preventDefault();const n=$('#nouv').value;$('#nouv').value='';if(n==='changer-moi'){dire('Choisis un autre code.',true);return}try{await changerCode(n)}catch{dire('Le code n\'a pas été enregistré. Réessaie.',true)}};
+$('#voies').onclick=async e=>{
+  const b=e.target.closest('button');if(!b)return;const el=b.closest('.v');
+  if(b.dataset.i){const i=+b.dataset.i,on=(etat.p|etat.a)>>i&1;await faire([83,i,on?0:1],(on?'enlevée – ':'posée – ')+noms[i])}
+  if(b.dataset.int){const i=+b.dataset.int,a=borne(el.querySelector('.on1'),10),z=borne(el.querySelector('.off1'),10);await faire([73,i,a&255,a>>8,z&255,z>>8],`intermittente (${a/10} s / ${z/10} s) – ${noms[i]}`)}
+  if(b.dataset.dl){const i=+b.dataset.dl,s=borne(el.querySelector('.dl'),1);await faire([84,i,s&255,s>>8],`programmée dans ${s} s – ${noms[i]}`)}
+};
+$('#bTout').onclick=async()=>{if(await faire([88],'tout réparé'))dire('Toutes les pannes sont enlevées. Pense à effacer les codes défaut.')};
+$('#noms').oninput=e=>{noms[+e.target.dataset.n]=e.target.value;garder(cle(),noms);peindre()};
+$('#bScenic').onclick=()=>{noms=[...SCENIC];garder(cle(),noms);remplir();peindre()};
+$('#bNom').onclick=async()=>{const n=$('#nom').value.trim();if(!n||!/^[ -~]{1,20}$/.test(n)){dire('Nom refusé : 20 caractères au plus, sans accent.',true);return}
+  if(await faire([78,...new TextEncoder().encode(n)])){nom=n;garder(cle(),noms);peindre();dire('Nom enregistré.')}};
+$('#bCode').onclick=()=>{$('#sNouv').hidden=false;$('#sNouv').scrollIntoView();$('#nouv').focus()};
+$('#bVide').onclick=()=>{garder('journal',[]);journal()};
+$('#bDeco').onclick=()=>{if(demo){demo=false;sim.t.forEach(clearTimeout);etat=null;fermer();dire('Mode essai terminé.')}else app.gatt.disconnect()};
+}
+</script>
+</body>
+</html>
